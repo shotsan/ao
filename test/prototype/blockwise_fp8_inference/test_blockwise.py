@@ -55,3 +55,45 @@ def test_blockwise_fp8_gemm(M, N, K, dtype):
     print(f"Relative Error: {error.item():.6f}")
 
     assert error < 0.1, "Quantize gemm error is too high"
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
+@pytest.mark.skipif(
+    version.parse(triton.__version__) < version.parse("3.3.0"),
+    reason="Triton version < 3.3.0, test skipped",
+)
+@pytest.mark.skipif(
+    not torch.cuda.is_available()
+    or torch.cuda.get_device_capability(0) < (8, 9)
+    or torch.cuda.get_device_properties(0).total_memory < 8 * 1024**3,
+    reason="Requires CUDA capability >= 8.9 and >= 8 GB memory",
+)
+@pytest.mark.parametrize(
+    "M, N, K",
+    [
+        # Output offset overflow: M * N >= 2**31
+        (65537, 32768, 128),
+        # Activation offset overflow: M * K >= 2**31
+        (262145, 128, 8192),
+    ],
+)
+def test_blockwise_fp8_gemm_int64_offsets(M, N, K):
+    """Regression test for int32 offset overflow in blockwise_fp8_gemm_kernel (#5203)."""
+    block_size = 128
+    a = torch.ones((M, K), device="cuda", dtype=torch.float8_e4m3fn)
+    a[-1] = 2.0
+    b = torch.ones((N, K), device="cuda", dtype=torch.float8_e4m3fn)
+    a_s = torch.ones((M, K // block_size), device="cuda", dtype=torch.float32)
+    b_s = torch.ones(
+        (N // block_size, K // block_size), device="cuda", dtype=torch.float32
+    )
+
+    c = _blockwise_fp8_gemm(a, a_s, b, b_s, block_size)
+    torch.cuda.synchronize()
+
+    assert c.shape == (M, N)
+    assert c.dtype == torch.bfloat16
+    # Verify both the first row and the final row past the 2**31 element boundary.
+    assert c[0, 0].item() == float(K)
+    assert c[-1, 0].item() == float(2 * K)
+    assert c[-1, -1].item() == float(2 * K)

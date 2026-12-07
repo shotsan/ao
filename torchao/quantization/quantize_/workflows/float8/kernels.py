@@ -71,8 +71,8 @@ def _build_blockwise_fp8_gemm_op() -> Optional[Callable]:
         BLOCK_SIZE_N: tl.constexpr,
         BLOCK_SIZE_K: tl.constexpr,
     ):
-        pid_m = tl.program_id(axis=0)
-        pid_n = tl.program_id(axis=1)
+        pid_m = tl.program_id(axis=0).to(tl.int64)
+        pid_n = tl.program_id(axis=1).to(tl.int64)
         k = tl.cdiv(K, BLOCK_SIZE_K)
         offs_m = (pid_m * BLOCK_SIZE_M + tl.arange(0, BLOCK_SIZE_M)) % M
         offs_n = (pid_n * BLOCK_SIZE_N + tl.arange(0, BLOCK_SIZE_N)) % N
