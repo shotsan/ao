@@ -664,6 +664,7 @@ def get_extensions():
                 CUDAExtension(
                     name="torchao._C_mxfp8",
                     sources=mxfp8_sources,
+                    py_limited_api=not is_freethreaded(),
                     include_dirs=[
                         mxfp8_extension_dir,  # For mxfp8_quantize.cuh, mxfp8_extension.cpp, and mxfp8_cuda.cu
                     ],
